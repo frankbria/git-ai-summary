@@ -57,14 +57,15 @@ source activate.sh
 /path/to/git-ai-summary/git-ai-summary.py --provider anthropic
 ```
 
-To use it from any directory, run the installer instead (see [Installation](#installation)).
+To use it from any directory, see [Installation](#installation).
 
 ## Features
 
 - **Nine providers**: OpenAI, Anthropic, OpenRouter, Google Gemini, Cohere, Mistral, Ollama (local),
   LiteLLM (Python, HTTP proxy or CLI mode) and Simon Willison's [`llm`](https://llm.datasette.io) CLI.
-- **Finds the starting point for you**: with no `--since`, it starts from your last `git pull` in the
-  reflog, then the last merge commit, and falls back to the last 10 commits.
+- **Finds the starting point for you**: with no `--since`, it starts just before your last `git pull` in
+  the reflog. Failing that, it starts at the first parent of the last merge commit, and failing both, at
+  `HEAD~10` (ten first-parent steps back, so merges can bring in more commits).
 - **Trimmed diffs**: each commit's prompt entry carries its message, file stats and the added lines
   that matter, capped at 50 diff lines per commit.
 - **Dry run**: `--dry-run` shows the prompt, an estimated token count and, for models it has pricing
@@ -76,29 +77,38 @@ To use it from any directory, run the installer instead (see [Installation](#ins
 
 ## Installation
 
-### From any directory (recommended)
-
-```bash
-./install.sh
-```
-
-The installer checks for Python 3.8+, git, disk space and write access, builds a virtual environment
-in the repo folder, and links `~/bin/git-ai-summary` to a wrapper that uses it. It adds `~/bin` to your
-PATH in your shell's config (bash, zsh or fish) and creates `~/.config/git-ai-summary/.env` for your
-global settings. If a step fails, it rolls back. Details and troubleshooting: [INSTALL.md](INSTALL.md).
-
-Then, from inside any git repo:
-
-```bash
-git-ai-summary --provider anthropic
-```
-
-### Local virtual environment
+### Local virtual environment (recommended)
 
 ```bash
 make setup           # or: python3 -m venv venv && ./venv/bin/pip install -r requirements.txt
 source activate.sh
 ./git-ai-summary.py --help
+```
+
+### From any directory
+
+```bash
+./install.sh
+make setup           # rebuild the venv in place (see the note below)
+```
+
+The installer checks for Python 3.8+, git, disk space and write access, builds a virtual environment in
+the repo folder, and links `~/bin/git-ai-summary` to `git-ai-summary-wrapper.sh`. It adds `~/bin` to your
+PATH in your shell's config (bash, zsh or fish) and copies `.env.example` to
+`~/.config/git-ai-summary/.env` if that file doesn't exist yet. If a step fails, it removes its staging
+folder and stops. It doesn't restore a venv or link it had already replaced. Details: [INSTALL.md](INSTALL.md).
+
+> [!NOTE]
+> The installer builds the venv in a temporary folder and then moves it, so the venv's `activate` script
+> still points at the old path. The wrapper sources `activate` and then runs plain `python`, so it may not
+> use the venv's packages. Running `make setup` afterwards recreates the venv in place and fixes this. If
+> `git-ai-summary` fails with `ModuleNotFoundError`, that's the cause.
+
+Then reload your shell (or open a new one) so `~/bin` is on your PATH. Add your API key to
+`~/.config/git-ai-summary/.env`, and from inside any git repo run:
+
+```bash
+git-ai-summary --provider anthropic
 ```
 
 ## Usage
@@ -130,7 +140,7 @@ source activate.sh
 | `--until REF` | Commit to end at. Default: `HEAD`. |
 | `--focus TEXT` | What the summary should focus on, such as `features`, `security` or `performance`. Default: `features`. |
 | `--output FILE`, `-o` | Save the summary to a file instead of printing it. |
-| `--copy` | Copy the prompt to the clipboard. |
+| `--copy` | Copy the prompt to the clipboard. If `--provider` or `DEFAULT_AI_PROVIDER` is set, it then also sends the prompt to that provider (see below). |
 | `--output-copy` | Copy the summary to the clipboard. |
 | `--dry-run` | Show the prompt and estimates. No API call. |
 | `--validate-config` | Check the configuration and required variables. |
@@ -139,9 +149,13 @@ source activate.sh
 
 ### Using the prompt in a chat app
 
-The selected provider must still be configured, because the tool checks its key at startup. To get the
-prompt without any key, use a dry run with a keyless provider. The prompt goes to stdout and the details
-to stderr:
+`--copy` doesn't stop the API call. When `--provider` or `DEFAULT_AI_PROVIDER` is set, the tool copies the
+prompt and then sends it to that provider anyway, even if the copy failed. That sends your commits and
+diffs to the provider and may cost money. With neither set, it prints the prompt and stops. Even then, the
+default provider (`anthropic`) must pass the key check at startup.
+
+The safe way to get the prompt without calling any API is a dry run with a keyless provider. The prompt
+goes to stdout and the details to stderr:
 
 ```bash
 ./git-ai-summary.py --dry-run --provider ollama > prompt.txt
@@ -165,7 +179,8 @@ The tool loads the first `.env` it finds, in this order:
 3. `~/.config/git-ai-summary/.env`
 4. The tool's install folder
 
-If none is found, it reads plain environment variables.
+If none of these exists, it falls back to python-dotenv's default search, which can find a `.env` in a
+folder above the tool's own. Variables already set in your shell always win over values in a `.env` file.
 
 | Provider | Required | Optional (defaults in `.env.example`) |
 |---|---|---|
