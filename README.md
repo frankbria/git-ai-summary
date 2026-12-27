@@ -57,15 +57,18 @@ source activate.sh
 /path/to/git-ai-summary/git-ai-summary.py --provider anthropic
 ```
 
-To use it from any directory, see [Installation](#installation).
+There's also an installer that puts a `git-ai-summary` command on your PATH, but it has a known limitation.
+See [Installation](#installation).
 
 ## Features
 
 - **Nine providers**: OpenAI, Anthropic, OpenRouter, Google Gemini, Cohere, Mistral, Ollama (local),
   LiteLLM (Python, HTTP proxy or CLI mode) and Simon Willison's [`llm`](https://llm.datasette.io) CLI.
-- **Finds the starting point for you**: with no `--since`, it starts just before your last `git pull` in
-  the reflog. Failing that, it starts at the first parent of the last merge commit, and failing both, at
-  `HEAD~10` (ten first-parent steps back, so merges can bring in more commits).
+- **Guesses a starting point**: with no `--since`, it starts at the first parent of the commit your last
+  `git pull` left you on (from the reflog). After a pull that made a merge commit, that covers what the pull
+  brought in. After a fast-forward of several commits, it covers only the newest of them. With no pull in the
+  reflog, it uses the first parent of the last merge commit, and failing that, `HEAD~10` (ten first-parent
+  steps back, so merges can bring in more commits). Pass `--since` for an exact range.
 - **Trimmed diffs**: each commit's prompt entry carries its message, file stats and the added lines
   that matter, capped at 50 diff lines per commit.
 - **Dry run**: `--dry-run` shows the prompt, an estimated token count and, for models it has pricing
@@ -85,31 +88,26 @@ source activate.sh
 ./git-ai-summary.py --help
 ```
 
-### From any directory
+### The installer (known limitation)
 
 ```bash
 ./install.sh
-make setup           # rebuild the venv in place (see the note below)
 ```
 
-The installer checks for Python 3.8+, git, disk space and write access, builds a virtual environment in
-the repo folder, and links `~/bin/git-ai-summary` to `git-ai-summary-wrapper.sh`. It adds `~/bin` to your
-PATH in your shell's config (bash, zsh or fish) and copies `.env.example` to
-`~/.config/git-ai-summary/.env` if that file doesn't exist yet. If a step fails, it removes its staging
-folder and stops. It doesn't restore a venv or link it had already replaced. Details: [INSTALL.md](INSTALL.md).
+The installer checks for Python 3.8+, git, disk space and write access, builds a virtual environment, and
+links `~/bin/git-ai-summary` to `git-ai-summary-wrapper.sh`. It adds `~/bin` to your PATH in your shell's
+config (bash, zsh or fish) and copies `.env.example` to `~/.config/git-ai-summary/.env` if that file
+doesn't exist yet. If a step fails, it removes its staging folder and stops. It doesn't restore a venv or
+link it had already replaced. Details: [INSTALL.md](INSTALL.md).
 
-> [!NOTE]
-> The installer builds the venv in a temporary folder and then moves it, so the venv's `activate` script
-> still points at the old path. The wrapper sources `activate` and then runs plain `python`, so it may not
-> use the venv's packages. Running `make setup` afterwards recreates the venv in place and fixes this. If
-> `git-ai-summary` fails with `ModuleNotFoundError`, that's the cause.
+> [!WARNING]
+> The installer builds the venv in a temporary folder and then moves it into the repo. A moved venv keeps
+> the old folder's paths in its `activate` script and its `bin/` scripts. The wrapper sources `activate` and
+> then runs plain `python`, so the installed command may not use the venv's packages. Until the installer
+> builds the venv in place, the local setup above is the reliable route.
 
-Then reload your shell (or open a new one) so `~/bin` is on your PATH. Add your API key to
-`~/.config/git-ai-summary/.env`, and from inside any git repo run:
-
-```bash
-git-ai-summary --provider anthropic
-```
+If you do use it, reload your shell (or open a new one) so `~/bin` is on your PATH, and add your API key
+to `~/.config/git-ai-summary/.env`.
 
 ## Usage
 
